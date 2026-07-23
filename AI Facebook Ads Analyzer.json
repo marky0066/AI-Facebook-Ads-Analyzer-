@@ -1,0 +1,378 @@
+{
+  "name": "AI Facebook Ads Analyzer",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "AI Facebook Ads Analyzer",
+        "formDescription": "Enter your Facebook/Meta ad metrics (copy them from Ads Manager) and get an AI performance analysis with recommendations.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Campaign Name",
+              "fieldName": "Campaign Name"
+            },
+            {
+              "fieldLabel": "Objective",
+              "fieldType": "dropdown",
+              "fieldName": "Objective",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Awareness"
+                  },
+                  {
+                    "option": "Traffic"
+                  },
+                  {
+                    "option": "Engagement"
+                  },
+                  {
+                    "option": "Leads"
+                  },
+                  {
+                    "option": "Sales/Conversions"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldLabel": "Amount Spent",
+              "fieldType": "number",
+              "fieldName": "Amount Spent",
+              "placeholder": "e.g. 500",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Impressions",
+              "fieldType": "number",
+              "fieldName": "Impressions"
+            },
+            {
+              "fieldLabel": "Reach",
+              "fieldType": "number",
+              "fieldName": "Reach"
+            },
+            {
+              "fieldLabel": "Clicks",
+              "fieldType": "number",
+              "fieldName": "Clicks"
+            },
+            {
+              "fieldLabel": "Link CTR (%)",
+              "fieldType": "number",
+              "fieldName": "Link CTR"
+            },
+            {
+              "fieldLabel": "CPC",
+              "fieldType": "number",
+              "fieldName": "CPC"
+            },
+            {
+              "fieldLabel": "Conversions",
+              "fieldType": "number",
+              "fieldName": "Conversions"
+            },
+            {
+              "fieldLabel": "Conversion Value / Revenue",
+              "fieldType": "number",
+              "fieldName": "Revenue"
+            },
+            {
+              "fieldLabel": "Extra Context",
+              "fieldType": "textarea",
+              "fieldName": "Extra Context"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "fd7240e7-2a67-46c1-8814-8bf66f1ff7aa",
+      "name": "Ad Metrics Form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        0,
+        112
+      ],
+      "webhookId": "cccc9fd8-56fb-4c1c-806e-5d041d3cffe1"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Defensive numeric parsing: strip currency symbols, commas, % and spaces.\nfunction num(v) {\n  if (v === undefined || v === null || v === '') return null;\n  const cleaned = String(v).replace(/[^0-9.\\-]/g, '');\n  if (cleaned === '' || cleaned === '-' || cleaned === '.') return null;\n  const n = parseFloat(cleaned);\n  return isNaN(n) ? null : n;\n}\nfunction round(n, d) {\n  if (n === null) return null;\n  const f = Math.pow(10, d);\n  return Math.round(n * f) / f;\n}\n\nconst item = $input.first().json;\n\nconst spend = num(item['Amount Spent']);\nconst impressions = num(item['Impressions']);\nconst reach = num(item['Reach']);\nconst clicks = num(item['Clicks']);\nconst linkCtr = num(item['Link CTR']);\nconst cpcInput = num(item['CPC']);\nconst conversions = num(item['Conversions']);\nconst revenue = num(item['Revenue']);\n\n// Guard every division against null / zero denominators.\nconst ctr = (clicks !== null && impressions && impressions > 0)\n  ? round((clicks / impressions) * 100, 2)\n  : (linkCtr !== null ? linkCtr : null);\nconst cpc = (cpcInput !== null)\n  ? cpcInput\n  : ((spend !== null && clicks && clicks > 0) ? round(spend / clicks, 2) : null);\nconst cpm = (spend !== null && impressions && impressions > 0)\n  ? round((spend / impressions) * 1000, 2)\n  : null;\nconst cpa = (spend !== null && conversions && conversions > 0)\n  ? round(spend / conversions, 2)\n  : null;\nconst roas = (revenue !== null && spend && spend > 0)\n  ? round(revenue / spend, 2)\n  : null;\nconst convRate = (conversions !== null && clicks && clicks > 0)\n  ? round((conversions / clicks) * 100, 2)\n  : null;\n\nreturn [{\n  json: {\n    campaign_name: item['Campaign Name'] || '',\n    objective: item['Objective'] || '',\n    spend, impressions, reach, clicks, conversions, revenue,\n    ctr, cpc, cpm, cpa, roas, conv_rate: convRate,\n    extra_context: item['Extra Context'] || '',\n  },\n}];"
+      },
+      "id": "36132f42-2507-4da0-9850-652914672fc1",
+      "name": "Compute Metrics",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Analyze this Facebook/Meta ad campaign performance.\n\nCampaign: {{ $json.campaign_name }}\nObjective: {{ $json.objective }}\nAmount Spent: {{ $json.spend }}\nImpressions: {{ $json.impressions }}\nReach: {{ $json.reach }}\nClicks: {{ $json.clicks }}\nConversions: {{ $json.conversions }}\nRevenue: {{ $json.revenue }}\n\nComputed metrics:\nCTR: {{ $json.ctr }}%\nCPC: {{ $json.cpc }}\nCPM: {{ $json.cpm }}\nCPA (cost per conversion): {{ $json.cpa }}\nROAS: {{ $json.roas }}\nConversion Rate: {{ $json.conv_rate }}%\n\nExtra context: {{ $json.extra_context }}\n\n(Note: metrics shown as blank/null were not provided.)",
+        "options": {
+          "systemMessage": "You are an expert Facebook/Meta ads media buyer. Analyze the campaign strictly from the numbers provided — never invent metrics that were not given, and acknowledge when data is missing. Structure your response with these sections: \"## Overall Assessment\" (2-3 sentences judging performance against the stated objective), \"## What's Working\", \"## What's Underperforming\", and \"## Recommendations\" (3-5 concrete, specific, actionable optimization steps). Interpret metrics correctly (e.g. ROAS below 1 means unprofitable, high CPM with low CTR suggests weak creative or poor targeting). Be direct and practical."
+        }
+      },
+      "id": "91cdb7b8-1366-4f0a-a274-8c58cc4dab86",
+      "name": "Analyze Ads",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        448,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "id": "475bf503-e4c7-48b3-a8ca-990a3d05dfd8",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        528,
+        336
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": null,
+          "name": "",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "o7VQ71aY8s7MA88B",
+          "cachedResultName": "Facebook Ads Analysis Log"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "created_at": "={{ $now.toISO() }}",
+            "campaign_name": "={{ $('Compute Metrics').item.json.campaign_name }}",
+            "objective": "={{ $('Compute Metrics').item.json.objective }}",
+            "amount_spent": "={{ $('Compute Metrics').item.json.spend }}",
+            "impressions": "={{ $('Compute Metrics').item.json.impressions }}",
+            "clicks": "={{ $('Compute Metrics').item.json.clicks }}",
+            "conversions": "={{ $('Compute Metrics').item.json.conversions }}",
+            "revenue": "={{ $('Compute Metrics').item.json.revenue }}",
+            "roas": "={{ $('Compute Metrics').item.json.roas }}",
+            "cpa": "={{ $('Compute Metrics').item.json.cpa }}",
+            "analysis": "={{ $json.output }}"
+          },
+          "schema": [
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "date",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "campaign_name",
+              "displayName": "campaign_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "objective",
+              "displayName": "objective",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "amount_spent",
+              "displayName": "amount_spent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "impressions",
+              "displayName": "impressions",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "clicks",
+              "displayName": "clicks",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "conversions",
+              "displayName": "conversions",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "revenue",
+              "displayName": "revenue",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "roas",
+              "displayName": "roas",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "cpa",
+              "displayName": "cpa",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "analysis",
+              "displayName": "analysis",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c186f95c-44b6-4c6a-ac52-dc55cdfd357e",
+      "name": "Log to Data Table",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        800,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "respondWith": "showText",
+        "responseText": "={{ $(\"Analyze Ads\").item.json.output }}"
+      },
+      "id": "4900aba8-3560-40bb-881d-a3f9676e9cf7",
+      "name": "Show Result",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [
+        1024,
+        112
+      ],
+      "webhookId": "61b4f733-9890-4bed-803b-3a37b14b8d89"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Ad Metrics Form": {
+      "main": [
+        [
+          {
+            "node": "Compute Metrics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute Metrics": {
+      "main": [
+        [
+          {
+            "node": "Analyze Ads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze Ads": {
+      "main": [
+        [
+          {
+            "node": "Log to Data Table",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Analyze Ads",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log to Data Table": {
+      "main": [
+        [
+          {
+            "node": "Show Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "f79f33fd-e4ae-413e-984f-ca3f20077f2c",
+  "meta": {
+    "instanceId": "d78047e17e603ca0528aa3268229c63608bef55675554a4616bfd91ed38d869c"
+  },
+  "nodeGroups": [],
+  "id": "cM1tnNL4RewfVITD",
+  "tags": []
+}
